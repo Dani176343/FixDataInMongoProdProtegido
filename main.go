@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -34,13 +35,14 @@ type Registro struct {
 
 func buildDadosExemplar(lista []Exemplar) string {
 	// Build a canonical string based ONLY on listaExemplares
-	// Format: "<idExemplar> <codBarras>  <localizacao>  " concatenated for each exemplar
+	// Format: "<idExemplar> <codBarras> <localizacao> <cota>", with each exemplar separated by two spaces.
 	var parts []string
 	for _, ex := range lista {
 		// idExemplar can be number or string; print as %v
 		id := fmt.Sprintf("%v", ex.IDExemplar)
 		loc := strings.TrimSpace(ex.Localizacao)
 		cod := strings.TrimSpace(ex.CodBarras)
+		cota := strings.TrimSpace(ex.Cota)
 		// Skip entries without essential fields
 		if id == "" || cod == "" {
 			continue
@@ -48,9 +50,9 @@ func buildDadosExemplar(lista []Exemplar) string {
 		if loc == "" {
 			loc = "Sem informação"
 		}
-		parts = append(parts, fmt.Sprintf("%s %s  %s  ", id, cod, loc))
+		parts = append(parts, fmt.Sprintf("%s %s %s %s", id, cod, loc, cota))
 	}
-	return strings.Join(parts, "")
+	return strings.Join(parts, "  ")
 }
 
 func main() {
@@ -109,13 +111,23 @@ func main() {
 			log.Printf("Would update idRegisto=%s (_id=%v): dadosExemplar len %d -> %d", reg.IdRegisto, reg.ID, len(reg.DadosExemplar), len(newDados))
 			return
 		}
+
+		// Print the document that will be updated
+		reg.DadosExemplar = newDados
+		docBytes, err := json.MarshalIndent(reg, "", "  ")
+		if err != nil {
+			log.Printf("Error marshaling document for printing: %v", err)
+		} else {
+			fmt.Println("Updating document:")
+			fmt.Println(string(docBytes))
+		}
+
 		uctx, ucancel := context.WithTimeout(context.Background(), 10*time.Second)
 		_, uerr := coll.UpdateByID(uctx, reg.ID, bson.M{"$set": bson.M{"dadosExemplar": newDados}})
 		ucancel()
 		if uerr != nil {
 			log.Fatalf("update error for idRegisto=%s (_id=%v): %v", reg.IdRegisto, reg.ID, uerr)
 		}
-		log.Printf("Updated idRegisto=%s (_id=%v)", reg.IdRegisto, reg.ID)
 		return
 	}
 
@@ -156,11 +168,21 @@ func main() {
 			continue
 		}
 
-		uctx, ucancel := context.WithTimeout(context.Background(), 10*time.Second)
-		_, err := coll.UpdateByID(uctx, reg.ID, bson.M{"$set": bson.M{"dadosExemplar": newDados}})
-		ucancel()
+		// Print the document that will be updated
+		reg.DadosExemplar = newDados
+		docBytes, err := json.MarshalIndent(reg, "", "  ")
 		if err != nil {
-			log.Printf("update error for _id=%v: %v", reg.ID, err)
+			log.Printf("Error marshaling document for printing: %v", err)
+		} else {
+			fmt.Println("Updating document:")
+			fmt.Println(string(docBytes))
+		}
+
+		uctx, ucancel := context.WithTimeout(context.Background(), 10*time.Second)
+		_, uerr := coll.UpdateByID(uctx, reg.ID, bson.M{"$set": bson.M{"dadosExemplar": newDados}})
+		ucancel()
+		if uerr != nil {
+			log.Printf("update error for _id=%v: %v", reg.ID, uerr)
 			continue
 		}
 		updated++
