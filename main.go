@@ -133,6 +133,7 @@ func main() {
 
 	// Create a projection to only fetch required fields
 	findOpts := options.Find().SetProjection(bson.M{
+		"idRegisto":       1,
 		"listaExemplares": 1,
 		"dadosExemplar":   1,
 	}).SetBatchSize(int32(*batchSize))
